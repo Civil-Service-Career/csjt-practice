@@ -83,4 +83,41 @@ function legacyOk(given) {
   return crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { verifyAccess, makeSession, sessionCookie, readSession, legacyOpen, legacyOk, sign };
+// ─── Sign-in log ──────────────────────────────────────────────────────────────
+// Each sign-in is reported to the main website (which holds the Google Sheets
+// access) in a request signed with the shared secret. No raw IP address is
+// stored: the device ID is a salted hash of IP and browser, and location is
+// the approximate city and country Netlify provides.
+const MAIN_SITE = (process.env.MAIN_SITE_URL || 'https://civilservicecareeraccelerator.co.uk').replace(/\/$/, '');
+
+function deviceSummary(ua) {
+  ua = String(ua || '');
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Other';
+  return `${os} ${br}`;
+}
+
+function location(event) {
+  try {
+    const g = JSON.parse(Buffer.from(event.headers['x-nf-geo'] || '', 'base64').toString('utf8'));
+    return [g.city, g.country && (g.country.code || g.country.name)].filter(Boolean).join(', ');
+  } catch { return ''; }
+}
+
+async function logSignIn(event, email, method) {
+  try {
+    const ip = (event.headers['x-nf-client-connection-ip'] || event.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ua = event.headers['user-agent'] || '';
+    const deviceId = crypto.createHmac('sha256', secret()).update('device.' + ip + '|' + ua).digest('hex').slice(0, 12);
+    const body = JSON.stringify({ email, method, device: deviceSummary(ua), location: location(event), deviceId, ts: Date.now() });
+    const sig = crypto.createHmac('sha256', secret()).update('csjt-log.' + body).digest('base64url');
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4000);
+    await fetch(`${MAIN_SITE}/.netlify/functions/csjt-signin-log`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-csjt-sig': sig }, body, signal: ctrl.signal });
+    clearTimeout(t);
+  } catch (err) {
+    console.error('csjt sign-in log failed (non-blocking):', err.message);
+  }
+}
+
+module.exports = { verifyAccess, makeSession, sessionCookie, readSession, legacyOpen, legacyOk, sign, logSignIn };

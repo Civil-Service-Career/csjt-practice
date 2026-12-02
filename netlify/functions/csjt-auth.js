@@ -4,7 +4,7 @@
 // POST {access} → personal link from the purchase email; sets the session cookie.
 // POST {password} → old shared password, only during the grace period.
 
-const { verifyAccess, makeSession, sessionCookie, readSession, legacyOpen, legacyOk } = require('./csjt-session');
+const { verifyAccess, makeSession, sessionCookie, readSession, legacyOpen, legacyOk, logSignIn } = require('./csjt-session');
 
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
@@ -32,6 +32,7 @@ exports.handler = async (event) => {
     if (b.access) {
       const p = verifyAccess(b.access);
       if (!p) return { statusCode: 401, headers, body: JSON.stringify({ error: 'This access link isn\'t valid. Get a fresh one from My Downloads on the main website.' }) };
+      await logSignIn(event, p.e, 'link');
       return { statusCode: 200, headers: { ...headers, 'Set-Cookie': sessionCookie(makeSession(p.e)) }, body: JSON.stringify({ signedIn: true, email: p.e }) };
     }
 
@@ -39,6 +40,7 @@ exports.handler = async (event) => {
       const ip = (event.headers['x-nf-client-connection-ip'] || event.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
       if (tooMany(ip)) return { statusCode: 429, headers, body: JSON.stringify({ error: 'Too many attempts. Wait 15 minutes, or use the link in your purchase email.' }) };
       if (!legacyOk(b.password)) return { statusCode: 401, headers, body: JSON.stringify({ error: legacyOpen() ? 'Incorrect password. Please check your purchase confirmation.' : 'Passwords are no longer used. Open the personal link in your purchase email, or get a fresh one from My Downloads.' }) };
+      await logSignIn(event, '', 'old password');
       return { statusCode: 200, headers: { ...headers, 'Set-Cookie': sessionCookie(makeSession('legacy')) }, body: JSON.stringify({ signedIn: true, email: null }) };
     }
 
