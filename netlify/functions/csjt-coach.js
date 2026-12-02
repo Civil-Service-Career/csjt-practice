@@ -11,6 +11,7 @@
 // without a code change when Anthropic retires this one.
 
 const { QS } = require('./csjt-scenarios');
+const { readSession } = require('./csjt-session');
 
 const MODEL = process.env.CSJT_MODEL || 'claude-sonnet-5-5';
 const RATINGS = ['Effective', 'Fairly Effective', 'Ineffective', 'Counterproductive'];
@@ -47,6 +48,13 @@ function buildPrompt(q, ratings) {
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) };
+
+  try {
+    if (!readSession(event)) return { statusCode: 401, headers, body: JSON.stringify({ error: 'Not signed in' }) };
+  } catch (err) {
+    console.error('csjt-coach: session check failed', err.message);
+    return { statusCode: 500, headers, body: JSON.stringify({ error: 'Coaching unavailable' }) };
+  }
 
   let b;
   try { b = JSON.parse(event.body || '{}'); } catch { b = {}; }
