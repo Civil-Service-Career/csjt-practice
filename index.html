@@ -144,6 +144,7 @@ p{line-height:1.6;color:#444;margin-bottom:10px}
 </div>
 
 <div id="p-landing" class="page">
+  <div class="licence" hidden style="font-size:11px;color:#9ca3af;text-align:center;margin:0 0 10px;letter-spacing:.01em"></div>
   <div style="text-align:center;margin-bottom:16px">
     <div class="badge">UK Civil Service Preparation</div>
     <h1>Master the Civil Service Judgement Test</h1>
@@ -191,6 +192,7 @@ p{line-height:1.6;color:#444;margin-bottom:10px}
 </div>
 
 <div id="p-test" class="page">
+  <div class="licence" hidden style="font-size:11px;color:#9ca3af;text-align:center;margin:0 0 10px;letter-spacing:.01em"></div>
   <div class="prog-row">
     <span class="prog-txt" id="t-prog">Scenario 1 of 9</span>
     <span class="btag" id="t-beh">Behaviour</span>
@@ -219,6 +221,7 @@ p{line-height:1.6;color:#444;margin-bottom:10px}
 </div>
 
 <div id="p-results" class="page">
+  <div class="licence" hidden style="font-size:11px;color:#9ca3af;text-align:center;margin:0 0 10px;letter-spacing:.01em"></div>
   <h1>Test complete</h1>
   <p id="r-grade" style="color:#888;margin-bottom:16px"></p>
   <div class="ring"><div class="ring-p" id="r-pct"></div><div class="ring-s" id="r-pts"></div></div>
@@ -243,11 +246,18 @@ function gateMsg(t, isError){
   el.textContent=t; el.style.color=isError?'#d62828':'';
 }
 
+var LICENSEE=null;
+function showLicence(){
+  var t=LICENSEE?'Licensed to '+LICENSEE+' · personal use only':'';
+  document.querySelectorAll('.licence').forEach(function(el){el.textContent=t;el.hidden=!t;});
+}
+
 function enterTool(){
   return fetch('/.netlify/functions/csjt-data',{credentials:'same-origin'})
     .then(function(r){ if(!r.ok) throw new Error('data'); return r.json(); })
     .then(function(d){
       QS=d.QS;
+      showLicence();
       document.getElementById('p-gate').style.display='none';
       go('p-landing');
     });
@@ -277,10 +287,12 @@ function checkPw(){
     ? signIn({access:access}).then(function(res){
         history.replaceState(null,'',location.pathname);
         if(!res.ok){ gateMsg(res.d.error,true); return fetch('/.netlify/functions/csjt-auth',{credentials:'same-origin'}).then(function(r){return r.json();}); }
+        LICENSEE=res.d.email||null;
         return {signedIn:true};
       })
     : fetch('/.netlify/functions/csjt-auth',{credentials:'same-origin'}).then(function(r){return r.json();});
   start.then(function(st){
+    if(st.email) LICENSEE=st.email;
     if(st.signedIn) return enterTool();
     if(st.legacy) document.getElementById('legacy').hidden=false;
     if(!access) gateMsg('');
